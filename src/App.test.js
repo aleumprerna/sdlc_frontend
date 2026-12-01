@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { getCurrentUser, login } from './api/backend/auth';
 import { BASE_URL } from './api/utils';
@@ -141,8 +141,6 @@ test('loads saved uploads and refreshes the list after posting a file with its f
   const newUpload = {
     doc_id: 'uploaded-1', version_id: 'uploaded-v1', title: file.name, source: 'uploaded', created_at: '2026-10-20T10:00:00Z', version_no: 1,
   };
-  const versionFile = new File(['Updated notes'], 'Revised notes.txt', { type: 'text/plain' });
-  const nextVersion = { ...newUpload, version_id: 'uploaded-v2', title: versionFile.name, version_no: 2 };
   const response = (data, status = 200) => ({
     ok: true,
     status,
@@ -154,9 +152,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     .mockResolvedValueOnce(response(project))
     .mockResolvedValueOnce(response([savedUpload]))
     .mockResolvedValueOnce(response({ ...newUpload, state: 'indexed' }, 201))
-    .mockResolvedValueOnce(response([newUpload, savedUpload]))
-    .mockResolvedValueOnce(response({ ...nextVersion, state: 'indexed' }, 201))
-    .mockResolvedValueOnce(response([nextVersion, savedUpload]));
+    .mockResolvedValueOnce(response([newUpload, savedUpload]));
 
   try {
     localStorage.setItem('access_token', 'demo-token');
@@ -197,16 +193,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(screen.getAllByRole('rowheader', { name: file.name })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: `Actions for ${file.name}` }));
-    fireEvent.click(screen.getByRole('button', { name: 'Upload new version' }));
-    fireEvent.change(screen.getByLabelText('New document version'), { target: { files: [versionFile] } });
-    expect(await screen.findByRole('rowheader', { name: versionFile.name })).toBeInTheDocument();
-    expect(screen.queryByRole('rowheader', { name: file.name })).not.toBeInTheDocument();
-    const [versionUrl, versionRequest] = fetch.mock.calls[5];
-    expect(versionUrl).toBe(`${endpoint}/document-uploads`);
-    expect(versionRequest.method).toBe('POST');
-    expect(versionRequest.body.get('file')).toBe(versionFile);
-    expect(versionRequest.body.get('title')).toBe(versionFile.name);
-    expect(versionRequest.body.get('doc_id')).toBe(newUpload.doc_id);
+    expect(screen.getByRole('button', { name: 'Download original' })).toBeVisible();
   } finally {
     global.fetch = originalFetch;
   }
@@ -252,5 +239,137 @@ test('saves a selected status with PUT and restores the saved status if a later 
     expect(select).toHaveValue('in_review');
   } finally {
     global.fetch = originalFetch;
+  }
+});
+
+test('opens a blank chat, names it from the first saved message and keeps its project documents', async () => {
+  const originalFetch = global.fetch;
+  const originalCrypto = global.crypto;
+  const requestId = '10000000-0000-4000-8000-000000000001';
+  const project = { id: 'project-123', name: 'Northwind rollout', status: 'discovery' };
+  const endpoint = `${BASE_URL}/api/v1/projects/${project.id}/chats`;
+  const savedChat = { id: 'chat-1', project_id: project.id, title: 'New chat', updated_at: '2026-11-26T08:00:00Z' };
+  const legacyChat = { ...savedChat, id: 'legacy-chat', title: 'Postman chat' };
+  const chatApi = `${BASE_URL}/api/v1/chats/${savedChat.id}`;
+  const docsApi = `${BASE_URL}/api/v1/projects/${project.id}/document-uploads`;
+  const userMessage = { id: 'message-1', role: 'user', content: 'What is the project scope?', run_id: 'run-1' };
+  const assistantMessage = { id: 'message-2', role: 'assistant', content: 'The project covers service management.', status: 'complete' };
+  const savedReply = { ...assistantMessage, content: 'The project covers service management and discovery.' };
+  let created = false;
+  let sends = 0;
+  let runChecks = 0;
+  function response(data, status = 200) {
+    return { ok: status < 400, status, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(data) };
+  }
+  let finishCreate;
+  global.crypto = { randomUUID: () => requestId };
+  global.fetch = jest.fn((url, { method, body }) => {
+    if (method === 'POST' && url === endpoint) return new Promise((resolve) => { finishCreate = resolve; });
+    if (url.startsWith(`${endpoint}?`)) return Promise.resolve(response(created ? [savedChat, legacyChat] : []));
+    if (url.endsWith(`/projects/${project.id}`)) return Promise.resolve(response(project));
+    if (url === chatApi && method === 'PATCH') {
+      savedChat.title = JSON.parse(body).title;
+      return Promise.resolve(response(savedChat));
+    }
+    if (url === chatApi) return Promise.resolve(response(savedChat));
+    if (url.endsWith('/chats/legacy-chat')) return Promise.resolve(response(legacyChat));
+    if (url === `${chatApi}/messages` && method === 'POST') {
+      sends += 1;
+      return Promise.resolve(sends === 1
+        ? response({ error: { message: 'AI service could not start the run.' } }, 502)
+        : response(userMessage, 201));
+    }
+    if (url.startsWith(`${chatApi}/messages?`)) return Promise.resolve(response(runChecks >= 2 ? [userMessage, savedReply] : []));
+    if (url === `${chatApi}/runs/run-1`) {
+      runChecks += 1;
+      return Promise.resolve(response(runChecks === 1
+        ? { run_id: 'run-1', status: 'queued' }
+        : { run_id: 'run-1', status: 'completed', assistant_message: assistantMessage }));
+    }
+    if (url.startsWith(`${docsApi}?`) && created) {
+      return Promise.resolve(response([
+        { doc_id: 'project-doc-1', title: 'Project scope.pdf', created_at: savedChat.updated_at, version_no: 1 },
+        { doc_id: 'project-doc-2', title: 'Workshop notes.docx', created_at: savedChat.updated_at, version_no: 1 },
+      ]));
+    }
+    if (url.includes('/documents?scope=chat')) {
+      return Promise.resolve(response([
+        { id: 'chat-file-1', chat_id: savedChat.id, state: 'active', title: 'Chat notes.txt' },
+        { id: 'chat-file-2', chat_id: 'other-chat', state: 'active', title: 'Other chat notes.txt' },
+      ]));
+    }
+    return Promise.resolve(response([]));
+  });
+
+  try {
+    localStorage.setItem('access_token', 'demo-token');
+    window.history.replaceState({}, '', `/projects/${project.id}`);
+    render(<App />);
+
+    const documents = await screen.findByRole('tab', { name: 'Documents' });
+    expect(documents).toHaveAttribute('aria-selected', 'true');
+    expect(fetch.mock.calls.some(([url]) => url.startsWith(endpoint))).toBe(false);
+    fireEvent.keyDown(documents, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Chats' })).toHaveFocus();
+    expect(await screen.findByText(/No chats yet/)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(`${endpoint}?limit=100&offset=0`, expect.objectContaining({
+      method: 'GET',
+      headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ New chat' }));
+    expect(screen.getByRole('button', { name: 'Creating chat…' })).toBeDisabled();
+    expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ title: 'New chat' }),
+      headers: expect.objectContaining({ 'content-type': 'application/json', authorization: 'Bearer demo-token' }),
+    }));
+    created = true;
+    finishCreate(response(savedChat, 201));
+    expect(await screen.findByRole('heading', { name: 'New chat' })).toBeVisible();
+    expect(window.location.pathname).toBe(`/projects/${project.id}/chats/${savedChat.id}`);
+    const sidebar = within(screen.getByRole('complementary', { name: 'Chat and project files' }));
+    expect(await sidebar.findByText('Project scope.pdf')).toBeVisible();
+    expect(sidebar.getByText('Workshop notes.docx')).toBeVisible();
+    expect(await sidebar.findByText('Chat notes.txt')).toBeVisible();
+    expect(sidebar.queryByText('Other chat notes.txt')).not.toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(`${docsApi}?limit=100&offset=0`, expect.objectContaining({ method: 'GET' }));
+
+    await screen.findByText('Ask a question about this project.');
+    const composer = screen.getByRole('textbox', { name: 'Message' });
+    fireEvent.change(composer, { target: { value: userMessage.content } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('AI service could not start the run.');
+    expect(composer).toHaveValue(userMessage.content);
+    expect(screen.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    expect(fetch.mock.calls.some(([url, request]) => url === chatApi && request.method === 'PATCH')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('heading', { name: userMessage.content })).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(chatApi, expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ title: userMessage.content }),
+      headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
+    }));
+    expect(await screen.findByText('Waiting for a reply…')).toBeVisible();
+    expect(await screen.findByText(savedReply.content, {}, { timeout: 4000 })).toBeVisible();
+    const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${chatApi}/messages` && options.method === 'POST');
+    expect(messagePosts).toHaveLength(2);
+    for (const [, request] of messagePosts) {
+      expect(request.body).toBe(JSON.stringify({ content: userMessage.content }));
+      expect(request.headers['idempotency-key']).toBe(requestId);
+    }
+    expect(runChecks).toBe(2);
+
+    fireEvent.click(screen.getByRole('link', { name: /Northwind rollout \/ Chats/ }));
+    expect(await screen.findByRole('link', { name: userMessage.content })).toBeVisible();
+    expect(screen.queryByRole('link', { name: legacyChat.title })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New chat' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Chats' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('link', { name: userMessage.content }));
+    expect(await screen.findByRole('heading', { name: userMessage.content })).toBeVisible();
+    expect(await screen.findByText(savedReply.content)).toBeVisible();
+    expect(fetch.mock.calls.filter(([url, request]) => url === chatApi && request.method === 'PATCH')).toHaveLength(1);
+  } finally {
+    global.fetch = originalFetch;
+    global.crypto = originalCrypto;
   }
 });

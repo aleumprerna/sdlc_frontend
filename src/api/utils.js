@@ -140,7 +140,7 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   if (!response.ok) {
-    const message = result?.message || result?.detail || result?.error;
+    const message = result?.message || result?.detail || result?.error?.message || result?.error;
     throw new ApiError(
       typeof message === 'string'
         ? message

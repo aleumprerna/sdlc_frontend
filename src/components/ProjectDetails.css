@@ -66,6 +66,33 @@
   margin-bottom: 14px;
 }
 
+.project-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.project-tabs button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.project-tabs button:hover {
+  color: var(--text);
+}
+
+.project-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
 .project-details-section-title h2 {
   margin: 0;
   font-size: clamp(1.55rem, 3vw, 2rem);

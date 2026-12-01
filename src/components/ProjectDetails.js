@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getProject, getProjectDocumentOriginal, listProjectDocumentUploads, updateProjectStatus, uploadProjectDocument } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
 import DocumentActions from './DocumentActions';
 import Header from './Header';
+import ProjectChats from './ProjectChats';
 import { projectStatusLabels } from './ProjectStatus';
 import './ProjectDetails.css';
 
@@ -244,6 +245,53 @@ function ProjectDocuments({ projectId }) {
   );
 }
 
+const sections = ['Documents', 'Chats'];
+
+function ProjectSections({ projectId }) {
+  const id = useId();
+  const tabs = useRef(null);
+  const [params, setParams] = useSearchParams();
+  const active = params.get('tab') === 'chats' ? 1 : 0;
+  const [hasOpenedChats, setHasOpenedChats] = useState(active === 1);
+
+  function selectSection(index) {
+    if (index === 1 || active === 1) setHasOpenedChats(true);
+    if (active === index) return;
+    const next = new URLSearchParams(params);
+    if (index === 1) next.set('tab', 'chats');
+    else next.delete('tab');
+    setParams(next, { replace: true });
+  }
+
+  function moveFocus(event) {
+    const destinations = { ArrowLeft: 1 - active, ArrowRight: 1 - active, Home: 0, End: 1 };
+    const index = destinations[event.key];
+    if (index === undefined) return;
+    event.preventDefault();
+    selectSection(index);
+    tabs.current.children[index].focus();
+  }
+
+  return (
+    <>
+      <div className="project-tabs" role="tablist" aria-label="Project sections" ref={tabs} onKeyDown={moveFocus}>
+        {sections.map((name, index) => (
+          <button key={name} id={`${id}-tab-${index}`} type="button" role="tab"
+            aria-controls={`${id}-panel-${index}`} aria-selected={active === index}
+            tabIndex={active === index ? 0 : -1} onClick={() => selectSection(index)}>{name}</button>
+        ))}
+      </div>
+      <div id={`${id}-panel-0`} role="tabpanel" aria-labelledby={`${id}-tab-0`} hidden={active !== 0}>
+        <div className="project-details-section-title"><h2>Knowledge Base</h2></div>
+        <ProjectDocuments projectId={projectId} />
+      </div>
+      <div id={`${id}-panel-1`} role="tabpanel" aria-labelledby={`${id}-tab-1`} hidden={active !== 1}>
+        {(hasOpenedChats || active === 1) && <ProjectChats projectId={projectId} />}
+      </div>
+    </>
+  );
+}
+
 function ProjectPage({ projectId }) {
   const [project, setProject] = useState(null);
   const [error, setError] = useState('');
@@ -326,8 +374,7 @@ function ProjectPage({ projectId }) {
                 Unable to update project status. {statusError}
               </p>
             )}
-            <div className="project-details-section-title"><h2>Knowledge Base</h2></div>
-            <ProjectDocuments projectId={projectId} />
+            <ProjectSections projectId={projectId} />
           </>
         )}
       </main>

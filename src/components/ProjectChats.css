@@ -1,0 +1,64 @@
+.project-chats-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.project-chat-table {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.project-chat-table table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.project-chat-table thead {
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.project-chat-table thead th:first-child {
+  border-start-start-radius: var(--radius);
+}
+
+.project-chat-table thead th:last-child {
+  border-start-end-radius: var(--radius);
+}
+
+.project-chat-table th,
+.project-chat-table td {
+  padding: 12px clamp(8px, 2vw, 16px);
+}
+
+.project-chat-table tbody th,
+.project-chat-table tbody td {
+  border-top: 1px solid var(--border);
+}
+
+.project-chat-table tbody th {
+  width: 58%;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.project-chat-table td {
+  color: var(--text-muted);
+}
+
+.project-chat-table a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.project-chat-table a:hover {
+  text-decoration: underline;
+}
