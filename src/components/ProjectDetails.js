@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getProject, getProjectDocumentOriginal, listProjectDocumentUploads, updateProjectStatus, uploadProjectDocument } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
 import DocumentActions from './DocumentActions';
+import DocumentVersions from './DocumentVersions';
 import Header from './Header';
 import ProjectChats from './ProjectChats';
 import { projectStatusLabels } from './ProjectStatus';
@@ -32,6 +33,7 @@ function ProjectDocuments({ projectId }) {
   const [readingOriginal, setReadingOriginal] = useState(false);
   const [originalError, setOriginalError] = useState('');
   const [preview, setPreview] = useState(null);
+  const [versionHistory, setVersionHistory] = useState(null);
   const fileInput = useRef(null);
   const versionInput = useRef(null);
   const versionDocumentId = useRef(null);
@@ -214,7 +216,16 @@ function ProjectDocuments({ projectId }) {
                   <td className="document-meta-column">{row.source.replace(/_/g, ' ')}</td>
                   <td className="document-meta-column"><time dateTime={row.date}>{row.dateLabel}</time></td>
                   <td>{row.status ? <span className={`document-status document-status-${row.status}`}>{row.status.replace(/_/g, ' ')}</span> : '—'}</td>
-                  <td className="document-version">{row.version}</td>
+                  <td className="document-version">
+                    <div className="document-version-cell">
+                      <span>{row.version}</span>
+                      <button type="button" className="document-version-history" aria-label={`Version history for ${row.title}`}
+                        aria-haspopup="dialog" onClick={() => {
+                          setOriginalError('');
+                          setVersionHistory(row.upload);
+                        }}>Version history</button>
+                    </div>
+                  </td>
                   <td className="document-actions-cell">
                     <DocumentActions title={row.title} isPdf={row.upload.file_type === 'pdf'}
                       reading={readingOriginal} uploading={Boolean(uploadingFile)}
@@ -232,6 +243,8 @@ function ProjectDocuments({ projectId }) {
         </div>
       )}
       {!rows.length && !isLoading && !listError && <p className="project-documents-empty">No documents to display.</p>}
+      {versionHistory && <DocumentVersions upload={versionHistory} reading={readingOriginal} originalError={originalError}
+        onClose={() => setVersionHistory(null)} onOpen={readOriginal} />}
       <dialog ref={previewDialog} className="document-preview" aria-label="Original PDF" onClose={() => setPreview(null)}>
         {preview && <>
           <div className="document-preview-header">

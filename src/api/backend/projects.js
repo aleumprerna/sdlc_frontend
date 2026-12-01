@@ -58,6 +58,15 @@ export function uploadProjectDocument(projectId, file, { docId, ...options } = {
   return postApi(documentUploadsEndpoint(projectId), data, options);
 }
 
+export async function listDocumentVersions(documentId, options) {
+  const response = await getApi(`/api/v1/documents/${encodeURIComponent(documentId)}/versions`, options);
+  const versions = Array.isArray(response) ? response : response?.versions;
+  if (!Array.isArray(versions)) {
+    throw new Error('The API returned an invalid version list.');
+  }
+  return versions;
+}
+
 export function getProjectDocumentOriginal(projectId, upload, options) {
   const versionPath = `document-indexes/${encodeURIComponent(upload.id)}/versions/${encodeURIComponent(upload.version_id)}`;
   const endpoint = `${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/${versionPath}/original`;

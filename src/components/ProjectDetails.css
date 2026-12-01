@@ -208,6 +208,110 @@
   display: none;
 }
 
+.document-version-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.document-version-history {
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  white-space: normal;
+  text-align: left;
+  cursor: pointer;
+}
+
+.document-version-history:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.document-versions {
+  width: min(760px, calc(100% - 2 * var(--page-gutter)));
+  max-height: calc(100svh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.document-versions-header,
+.document-versions-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 26px);
+}
+
+.document-versions-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.document-versions-header > div,
+.document-version-list li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.document-versions-header h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.document-versions-header p,
+.document-version-list p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+}
+
+.document-versions-body {
+  padding: 16px clamp(16px, 3vw, 26px);
+}
+
+.document-version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-version-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+}
+
+.document-version-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.document-version-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.document-versions button {
+  flex-shrink: 0;
+}
+
+.document-versions-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+}
+
 .document-actions-cell {
   width: 1%;
   text-align: right;
