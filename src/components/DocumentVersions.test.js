@@ -89,7 +89,7 @@ test('fetches all versions on demand with the bearer token and opens the selecte
   fireEvent.click(modal.getByRole('button', { name: 'Open version 1' }));
   expect(await screen.findByRole('dialog', { name: 'Original PDF' })).toBeVisible();
   expect(fetch).toHaveBeenLastCalledWith(
-    `${BASE_URL}/api/v1/projects/${project.id}/document-indexes/${upload.id}/versions/version-1/original`,
+    `${BASE_URL}/api/v1/projects/${project.id}/document-uploads/${upload.doc_id}/versions/version-1/original`,
     expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer version-token' }) }),
   );
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Original PDF' })).getByRole('button', { name: 'Close' }));

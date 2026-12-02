@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { answerChatRun, chatDisplayTitle, getChat, getChatRun, listChatFiles, listChatMessages, NEW_CHAT_TITLE, renameChat, sendChatMessage } from '../api/backend/chats';
-import { getProject, listProjectDocumentUploads } from '../api/backend/projects';
+import { getProject, listProjectDocumentUploads, uploadProjectDocument } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
 import Header from './Header';
+import ChatFileCard from './ChatFileCard';
 import './ChatPage.css';
 
 const RUN_POLL_INTERVAL = 1500;
@@ -17,7 +18,7 @@ function titleFromMessage(content) {
   return `${characters.slice(0, CHAT_TITLE_LENGTH - 1).join('').trimEnd()}…`;
 }
 
-function ChatFileList({ projectId, chatId, projectFiles = false }) {
+function ChatFileList({ projectId, chatId, projectFiles = false, refresh = 0, onPublished }) {
   const [files, setFiles] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -25,6 +26,7 @@ function ChatFileList({ projectId, chatId, projectFiles = false }) {
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
+    setError('');
     const request = projectFiles
       ? listProjectDocumentUploads(projectId, options)
       : listChatFiles(projectId, chatId, options);
@@ -34,11 +36,12 @@ function ChatFileList({ projectId, chatId, projectFiles = false }) {
       if (!controller.signal.aborted) setError(formatApiError(requestError));
     });
     return () => controller.abort();
-  }, [projectId, chatId, projectFiles, attempt]);
+  }, [projectId, chatId, projectFiles, attempt, refresh]);
 
   return (
     <section className="chat-file-list">
       <h2>{projectFiles ? 'Project documents' : 'Files in this chat'}</h2>
+      {!projectFiles && <p className="chat-file-help">Only this chat can see these files. Publish a file to share it with the project.</p>}
       {error ? (
         <>
           <p role="alert">{error}</p>
@@ -50,7 +53,10 @@ function ChatFileList({ projectId, chatId, projectFiles = false }) {
       ) : !files ? (
         <p role="status">{projectFiles ? 'Loading project documents…' : 'Loading chat files…'}</p>
       ) : files.length ? (
-        <ul>{files.map((file) => <li key={file.doc_id || file.id}>{file.title || 'Untitled document'}</li>)}</ul>
+        projectFiles ? <ul>{files.map((file) => <li key={file.doc_id || file.id}>{file.title || 'Untitled document'}</li>)}</ul>
+          : <div className="chat-file-cards">{files.map((file) => (
+            <ChatFileCard key={file.doc_id || file.id} file={file} projectId={projectId} onPublished={onPublished} />
+          ))}</div>
       ) : (
         <p>{projectFiles ? 'No project documents yet.' : 'No files in this chat.'}</p>
       )}
@@ -58,7 +64,7 @@ function ChatFileList({ projectId, chatId, projectFiles = false }) {
   );
 }
 
-function ChatConversation({ chatId, onFirstMessage }) {
+function ChatConversation({ projectId, chatId, onFirstMessage, onFileUploaded }) {
   const [messages, setMessages] = useState(null);
   const [historyError, setHistoryError] = useState('');
   const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -69,8 +75,38 @@ function ChatConversation({ chatId, onFirstMessage }) {
   const [draft, setDraft] = useState('');
   const [sendError, setSendError] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [uploadNotice, setUploadNotice] = useState('');
+  const fileInput = useRef(null);
+  const uploadRequest = useRef(null);
   const requestKey = useRef(null);
   const transcript = useRef(null);
+
+  useEffect(() => () => uploadRequest.current?.abort(), []);
+
+  async function attachFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || uploadRequest.current || isSending || !messages || (runId && !question)) return;
+    const controller = new AbortController();
+    uploadRequest.current = controller;
+    setUploadingFile(file.name);
+    setUploadError('');
+    setUploadNotice('');
+    try {
+      await uploadProjectDocument(projectId, file, { scope: 'chat', chatId, signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setUploadNotice(`Attached ${file.name}.`);
+        onFileUploaded();
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setUploadError(`Unable to attach ${file.name}. ${formatApiError(error)}`);
+    } finally {
+      uploadRequest.current = null;
+      if (!controller.signal.aborted) setUploadingFile('');
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,7 +184,7 @@ function ChatConversation({ chatId, onFirstMessage }) {
 
   async function send(inputType) {
     const content = draft.trim();
-    if (isSending || !messages || (runId && !question)) return;
+    if (isSending || uploadRequest.current || !messages || (runId && !question)) return;
     if ((inputType === 'answer' || inputType === 'change_plan' || !inputType) && !content) return;
     setIsSending(true);
     setSendError('');
@@ -222,17 +258,30 @@ function ChatConversation({ chatId, onFirstMessage }) {
         send(question ? (isApproval ? 'change_plan' : 'answer') : undefined);
       }}>
         {sendError && <p className="chat-error" role="alert">Unable to send. {sendError}</p>}
+        {uploadError && <p className="chat-error" role="alert">{uploadError}</p>}
+        {(uploadingFile || uploadNotice) && (
+          <p className="chat-upload-status" role="status">{uploadingFile ? `Uploading ${uploadingFile}…` : uploadNotice}</p>
+        )}
         {isApproval && (
           <div className="chat-approval-actions">
-            <button className="cancel-project-button" type="button" disabled={isSending} onClick={() => send('approve')}>Approve plan</button>
-            <button className="cancel-project-button" type="button" disabled={isSending} onClick={() => send('reject')}>Reject plan</button>
+            <button className="cancel-project-button" type="button" disabled={isSending || Boolean(uploadingFile)} onClick={() => send('approve')}>Approve plan</button>
+            <button className="cancel-project-button" type="button" disabled={isSending || Boolean(uploadingFile)} onClick={() => send('reject')}>Reject plan</button>
           </div>
         )}
         <div className="chat-composer-controls">
           <textarea aria-label={isApproval ? 'Request plan changes' : 'Message'} rows={2} maxLength={20000}
             placeholder={isApproval ? 'Describe what should change' : 'Ask a question'} value={draft}
             disabled={!messages || awaitingReply || isSending} onChange={(event) => setDraft(event.target.value)} />
-          <button className="button-primary" type="submit" disabled={!messages || awaitingReply || isSending || !draft.trim()}>
+          <input ref={fileInput} type="file" hidden aria-label="Chat attachment" onChange={attachFile}
+            disabled={!messages || awaitingReply || isSending || Boolean(uploadingFile)} />
+          <button className="cancel-project-button chat-attach-button" type="button" aria-label="Attach file" title="Attach file"
+            disabled={!messages || awaitingReply || isSending || Boolean(uploadingFile)} onClick={() => fileInput.current?.click()}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m21 11-8.3 8.3a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.3-8.3" />
+            </svg>
+          </button>
+          <button className="button-primary" type="submit" disabled={!messages || awaitingReply || isSending || Boolean(uploadingFile) || !draft.trim()}>
             {isSending ? 'Sending…' : 'Send'}
           </button>
         </div>
@@ -248,6 +297,8 @@ function ChatWorkspace({ projectId, chatId }) {
   const [firstMessage, setFirstMessage] = useState('');
   const [titleError, setTitleError] = useState('');
   const [titleAttempt, setTitleAttempt] = useState(0);
+  const [filesRefresh, setFilesRefresh] = useState(0);
+  const [publishNotice, setPublishNotice] = useState('');
   const chatsPath = `/projects/${encodeURIComponent(projectId)}?tab=chats`;
   const savedTitle = chatDisplayTitle(workspace?.chat.title);
   const messageTitle = chatDisplayTitle(titleFromMessage(firstMessage));
@@ -305,10 +356,15 @@ function ChatWorkspace({ projectId, chatId }) {
               </div>
             )}
             <div className="chat-layout">
-              <ChatConversation chatId={chatId} onFirstMessage={setFirstMessage} />
+              <ChatConversation projectId={projectId} chatId={chatId} onFirstMessage={setFirstMessage}
+                onFileUploaded={() => setFilesRefresh((value) => value + 1)} />
               <aside className="chat-sidebar" aria-label="Chat and project files">
-                <ChatFileList projectId={projectId} chatId={chatId} />
-                <ChatFileList projectId={projectId} chatId={chatId} projectFiles />
+                {publishNotice && <p className="chat-publish-status" role="status">{publishNotice}</p>}
+                <ChatFileList projectId={projectId} chatId={chatId} refresh={filesRefresh} onPublished={(title) => {
+                  setPublishNotice(`Published ${title} to the project.`);
+                  setFilesRefresh((value) => value + 1);
+                }} />
+                <ChatFileList projectId={projectId} chatId={chatId} projectFiles refresh={filesRefresh} />
               </aside>
             </div>
           </>

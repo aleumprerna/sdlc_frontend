@@ -113,7 +113,7 @@ function ProjectDocuments({ projectId }) {
         if (controller.signal.aborted) return;
         setUploadingFile(file.name);
         try {
-          const upload = await uploadProjectDocument(projectId, file, { docId, signal: controller.signal });
+          const upload = await uploadProjectDocument(projectId, file, { scope: 'project', docId, signal: controller.signal });
           if (!controller.signal.aborted) {
             listRequest.current?.abort();
             setUploads((current) => [upload, ...current.filter((item) => item.doc_id !== upload.doc_id)]);

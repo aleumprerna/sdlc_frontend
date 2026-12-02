@@ -58,7 +58,7 @@ export default function DocumentActions({ title, isPdf, onOpen, onDownload, onNe
         aria-expanded={Boolean(position)} aria-controls={position ? id : undefined} onClick={toggle}>…</button>
       {position && createPortal(
         <div ref={actions} id={id} className="document-actions-panel" style={position}>
-          {isPdf && <button type="button" disabled={reading} onClick={() => select(onOpen)}>Open original PDF</button>}
+          {isPdf && <button type="button" disabled={reading} onClick={() => select(onOpen)}>Open</button>}
           <button type="button" disabled={reading} onClick={() => select(onDownload)}>Download original</button>
           <button type="button" disabled={uploading} onClick={() => select(onNewVersion)}>Upload new version</button>
         </div>,

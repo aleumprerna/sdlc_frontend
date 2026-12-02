@@ -188,6 +188,8 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(request.headers['content-type']).toBeUndefined();
     expect(request.body.get('file')).toBe(file);
     expect(request.body.get('title')).toBe(file.name);
+    expect(request.body.get('scope')).toBe('project');
+    expect(request.body.has('chat_id')).toBe(false);
     expect(request.body.has('doc_id')).toBe(false);
     await waitFor(() => expect(fetch).toHaveBeenNthCalledWith(5, listUrl, listRequest));
     expect(screen.getAllByRole('rowheader', { name: file.name })).toHaveLength(1);

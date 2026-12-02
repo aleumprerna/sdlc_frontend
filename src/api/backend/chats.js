@@ -1,4 +1,5 @@
 import { apiRequest, getApi, postApi, PROJECTS_ENDPOINT } from '../utils';
+import { getProjectDocumentOriginal } from './projects';
 
 const PAGE_SIZE = 100;
 export const NEW_CHAT_TITLE = 'New chat';
@@ -54,6 +55,20 @@ export async function listChatFiles(projectId, chatId, options) {
   const endpoint = `${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/documents`;
   const documents = await listPages(endpoint, { ...options, params: { scope: 'chat' } });
   return documents.filter((document) => document.chat_id === chatId && document.state === 'active');
+}
+
+export async function getChatFileOriginal(projectId, document, options = {}) {
+  const docId = document.doc_id || document.id;
+  const endpoint = `${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/document-uploads/${encodeURIComponent(docId)}/versions`;
+  const versions = await getApi(endpoint, { ...options, params: { limit: 1, offset: 0 } });
+  if (!Array.isArray(versions) || !versions.length) throw new Error('No original file is available for this document.');
+  const version = versions[0];
+  const blob = await getProjectDocumentOriginal(projectId, { ...version, doc_id: docId }, options);
+  return { blob, version };
+}
+
+export function publishChatFile(projectId, documentId, options) {
+  return postApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/publish`, {}, options);
 }
 
 export function sendChatMessage(chatId, content, requestId) {
