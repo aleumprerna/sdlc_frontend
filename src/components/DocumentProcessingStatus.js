@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { getDocumentProcessingStatus } from '../api/backend/projects';
+import { getDocumentChunks, getDocumentProcessingStatus, startDocumentChunks } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
+import DocumentChunks from './DocumentChunks';
 
 const labels = {
   markdown_queued: 'Queued',
   markdown_processing: 'Processing',
-  markdown_completed: 'Ready',
+  markdown_completed: 'Markdown ready',
   markdown_failed: 'Failed',
   chunks_queued: 'Queued',
   chunks_processing: 'Processing',
@@ -19,14 +20,21 @@ export default function DocumentProcessingStatus({ projectId, upload }) {
   const listedStatus = typeof labels[upload.ingestion_status] === 'string' ? upload.ingestion_status : null;
   const [progress, setProgress] = useState(listedStatus ? { status: listedStatus } : null);
   const [error, setError] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const [operation, setOperation] = useState('');
+  const [chunks, setChunks] = useState(null);
+  const [showChunks, setShowChunks] = useState(false);
   const request = useRef(null);
+  const chunksStarted = useRef(false);
   const title = upload.title || 'Untitled document';
+  const checking = Boolean(operation);
 
   useEffect(() => {
     request.current?.abort();
     request.current = null;
-    setChecking(false);
+    chunksStarted.current = false;
+    setOperation('');
+    setChunks(null);
+    setShowChunks(false);
     setError(null);
     setProgress(listedStatus ? { status: listedStatus } : null);
     return () => request.current?.abort();
@@ -36,26 +44,52 @@ export default function DocumentProcessingStatus({ projectId, upload }) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
-    setChecking(true);
+    setOperation('check');
     setError(null);
     try {
-      const result = await getDocumentProcessingStatus(projectId, documentId, versionId, { signal: controller.signal });
+      const options = { signal: controller.signal };
+      let result = await getDocumentProcessingStatus(projectId, documentId, versionId, options);
       if (controller.signal.aborted) return;
       if (typeof labels[result?.status] !== 'string') throw new Error('The API returned an invalid document processing status.');
+      // A previously accepted chunk job must not be started again from a stale Markdown status.
+      if (result.status === 'markdown_completed' && chunksStarted.current) return;
       setProgress(result);
+      if (result.status === 'chunks_failed') chunksStarted.current = false;
+
+      if (result.status === 'markdown_completed' || result.status === 'chunks_failed') {
+        setOperation('start');
+        result = await startDocumentChunks(projectId, documentId, versionId, options);
+        if (controller.signal.aborted) return;
+        if (!['chunks_queued', 'chunks_processing', 'chunks_completed', 'chunks_failed'].includes(result?.status)) {
+          throw new Error('The API did not return a valid chunk processing status.');
+        }
+        setProgress(result);
+      }
+      if (['chunks_queued', 'chunks_processing', 'chunks_completed'].includes(result.status)) {
+        chunksStarted.current = true;
+      }
+      if (result.status === 'chunks_completed') {
+        setOperation('read');
+        const response = await getDocumentChunks(projectId, documentId, versionId, options);
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(response?.segments) || response.doc_id !== documentId || response.version_id !== versionId) {
+          throw new Error('The API returned chunks for an invalid document version.');
+        }
+        setChunks(response);
+      }
     } catch (requestError) {
       if (!controller.signal.aborted) {
         setError({ message: formatApiError(requestError), status: requestError.status });
       }
     } finally {
       if (request.current === controller) request.current = null;
-      if (!controller.signal.aborted) setChecking(false);
+      if (!controller.signal.aborted) setOperation('');
     }
   }
 
   const status = progress?.status;
   const failed = status?.endsWith('_failed');
-  const ready = status?.endsWith('_completed');
+  const ready = status === 'chunks_completed';
   const label = error && !progress ? (error.status === 404 ? 'Not prepared' : 'Unavailable')
     : checking && !progress ? 'Checking…' : labels[status] || 'Not checked';
   const style = !progress ? 'unavailable' : failed ? 'failed' : ready ? 'ready' : 'processing';
@@ -65,13 +99,17 @@ export default function DocumentProcessingStatus({ projectId, upload }) {
     <div className="document-processing-status">
       <span className={`document-status document-status-${style}`} role="status"
         aria-label={`Status for ${title}: ${label}. ${detail}`} title={detail}>{label}</span>
-      {(!ready || error) && (
+      {(!chunks || error) && (
         <button type="button" className="cancel-project-button document-status-retry" disabled={checking}
           aria-label={`${error || failed ? 'Retry status' : 'Check status'} for ${title}`}
           title="Check processing status" onClick={check}>
-          {checking ? 'Checking…' : error || failed ? 'Retry' : 'Check status'}
+          {operation === 'start' ? 'Starting chunks…' : operation === 'read' ? 'Reading chunks…' : checking ? 'Checking…' : error || failed ? 'Retry' : 'Check status'}
         </button>
       )}
+      {chunks && <button type="button" className="cancel-project-button document-status-retry"
+        aria-label={`View chunks for ${title}`} onClick={() => setShowChunks(true)}>View chunks ({chunks.segments.length})</button>}
+      {error && <span className="document-processing-error" role="alert">{error.message}</span>}
+      {showChunks && chunks && <DocumentChunks title={title} chunks={chunks} onClose={() => setShowChunks(false)} />}
     </div>
   );
 }

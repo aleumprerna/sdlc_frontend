@@ -1,4 +1,4 @@
-import { getDocumentProcessingStatus, uploadProjectDocument } from './projects';
+import { getDocumentChunks, getDocumentProcessingStatus, startDocumentChunks, uploadProjectDocument } from './projects';
 import { PROJECTS_ENDPOINT } from '../utils';
 
 const originalFetch = global.fetch;
@@ -40,5 +40,21 @@ test('reads processing status for the exact project/document/version with bearer
   expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1/document-uploads/doc%2F1/versions/version%2F2/prepare-markdown`, expect.objectContaining({
     method: 'GET', signal: controller.signal,
     headers: expect.objectContaining({ authorization: 'Bearer upload-token' }),
+  }));
+});
+
+test('starts chunks on the backend with bearer authentication and no body', async () => {
+  const controller = new AbortController();
+  await startDocumentChunks('project/1', 'doc/1', 'version/2', { signal: controller.signal });
+  expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1/document-uploads/doc%2F1/versions/version%2F2/chunks`, expect.objectContaining({
+    method: 'POST', signal: controller.signal, body: undefined,
+    headers: { accept: 'application/json', authorization: 'Bearer upload-token' },
+  }));
+});
+
+test('reads completed chunks through the backend using the selected document version', async () => {
+  await getDocumentChunks('project-1', 'document-1', 'version-2');
+  expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project-1/document-uploads/document-1/versions/version-2/chunks`, expect.objectContaining({
+    method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer upload-token' }),
   }));
 });

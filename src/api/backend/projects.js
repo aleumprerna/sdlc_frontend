@@ -81,3 +81,15 @@ export function getDocumentProcessingStatus(projectId, documentId, versionId, op
   const versionPath = `document-uploads/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`;
   return getApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/${versionPath}/prepare-markdown`, options);
 }
+
+function documentChunksEndpoint(projectId, documentId, versionId) {
+  return `${documentUploadsEndpoint(projectId)}/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/chunks`;
+}
+
+export function startDocumentChunks(projectId, documentId, versionId, options) {
+  return postApi(documentChunksEndpoint(projectId, documentId, versionId), undefined, options);
+}
+
+export function getDocumentChunks(projectId, documentId, versionId, options) {
+  return getApi(documentChunksEndpoint(projectId, documentId, versionId), options);
+}

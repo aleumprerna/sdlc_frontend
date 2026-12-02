@@ -65,6 +65,15 @@ Set `REACT_APP_CHAT_RUN_SKILL` to change the temporary skill. To restore message
 sends through `/api/v1/chats/{chat_id}/messages`, set
 `REACT_APP_CHAT_USE_RUNS_PROXY=false` and restart the frontend.
 
+Document processing is manual. The table displays the upload list's
+`ingestion_status`; Check status or Retry makes one bearer-authenticated GET to
+`/api/v1/projects/{project_id}/document-uploads/{doc_id}/versions/{version_id}/prepare-markdown`.
+When that response is `markdown_completed`, the frontend sends a bodyless POST
+to the same version's `/chunks` endpoint. Later clicks check progress through
+the same status GET. Only `chunks_completed` shows Ready and triggers GET
+`/chunks`; View chunks displays the returned text. There are no timer-based
+status requests or direct frontend calls to ingestion.
+
 ## Available Scripts
 
 In the project directory, you can run:

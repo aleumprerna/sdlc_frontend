@@ -149,8 +149,14 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     text: async () => JSON.stringify(data),
   });
   let uploaded = false;
+  let chunkingStarted = false;
   global.fetch = jest.fn((url, options) => {
-    if (url.endsWith('/prepare-markdown')) return Promise.resolve(response({ status: 'markdown_completed' }));
+    if (url.endsWith('/prepare-markdown')) return Promise.resolve(response({ status: chunkingStarted ? 'chunks_completed' : 'markdown_completed' }));
+    if (url.endsWith('/chunks') && options.method === 'POST') {
+      chunkingStarted = true;
+      return Promise.resolve(response({ status: 'chunks_queued' }, 202));
+    }
+    if (url.endsWith('/chunks')) return Promise.resolve(response({ doc_id: newUpload.doc_id, version_id: newUpload.version_id, segments: [] }));
     if (url.endsWith('/document-uploads') && options.method === 'POST') {
       uploaded = true;
       return Promise.resolve(response({ ...newUpload, state: 'active' }, 201));
@@ -205,11 +211,16 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(within(uploadedRow).getByText('Not checked')).toBeVisible();
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/prepare-markdown'))).toBe(false);
     fireEvent.click(within(uploadedRow).getByRole('button', { name: `Check status for ${file.name}` }));
-    expect(await within(uploadedRow).findByText('Ready')).toBeVisible();
+    expect(await within(uploadedRow).findByText('Queued')).toBeVisible();
     expect(fetch).toHaveBeenCalledWith(`${endpoint}/document-uploads/${newUpload.doc_id}/versions/${newUpload.version_id}/prepare-markdown`, expect.objectContaining({
       method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
     }));
     expect(fetch.mock.calls.filter(([url]) => url.endsWith('/prepare-markdown'))).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledWith(`${endpoint}/document-uploads/${newUpload.doc_id}/versions/${newUpload.version_id}/chunks`, expect.objectContaining({ method: 'POST', body: undefined }));
+    fireEvent.click(within(uploadedRow).getByRole('button', { name: `Check status for ${file.name}` }));
+    expect(await within(uploadedRow).findByRole('button', { name: `View chunks for ${file.name}` })).toBeVisible();
+    expect(within(uploadedRow).getByText('Ready')).toBeVisible();
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/prepare-markdown'))).toHaveLength(2);
     expect(screen.getAllByRole('rowheader', { name: file.name })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: `Actions for ${file.name}` }));
