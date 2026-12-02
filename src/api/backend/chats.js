@@ -71,7 +71,18 @@ export function publishChatFile(projectId, documentId, options) {
   return postApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/publish`, {}, options);
 }
 
-export function sendChatMessage(chatId, content, requestId) {
+export function sendChatMessage(chatId, content, requestId, { projectId } = {}) {
+  if (projectId && process.env.REACT_APP_CHAT_USE_RUNS_PROXY !== 'false') {
+    return postApi('/v1/runs', {
+      request_id: requestId,
+      project_id: projectId,
+      chat_id: chatId,
+      message: content,
+      auto_approve: true,
+      doc_filter: { project_id: projectId, chat_id: chatId, doc_ids: null },
+      skill: process.env.REACT_APP_CHAT_RUN_SKILL || 'sow-stakeholder-register',
+    });
+  }
   return postApi(`${chatEndpoint(chatId)}/messages`, { content }, { headers: { 'Idempotency-Key': requestId } });
 }
 

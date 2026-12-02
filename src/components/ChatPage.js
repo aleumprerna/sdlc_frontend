@@ -203,7 +203,7 @@ function ChatConversation({ projectId, chatId, onFirstMessage, onFileUploaded })
         setRunAttempt((value) => value + 1);
       } else {
         if (requestKey.current?.key !== content) requestKey.current = { key: content, id: crypto.randomUUID() };
-        const message = await sendChatMessage(chatId, content, requestKey.current.id);
+        const message = await sendChatMessage(chatId, content, requestKey.current.id, { projectId });
         if (!messages.some((item) => item.role === 'user')) onFirstMessage(message.content);
         setMessages((current) => [...current.filter((item) => item.id !== message.id), message]);
         setRunId(message.run_id || null);

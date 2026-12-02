@@ -53,6 +53,18 @@ The local backend allows `http://localhost:5500`, so `.env.local` sets
 does not configure Create React App. Restart `npm start` after changing them.
 The browser must trust the backend's local TLS certificate.
 
+Chat currently starts runs through the temporary bearer-authenticated backend
+`POST /v1/runs` proxy. It sends the current project/chat IDs, a stable request UUID,
+the message, `auto_approve: true`, matching `doc_filter` IDs, and the
+`sow-stakeholder-register` skill. The backend uses the signed-in user and its
+server-side AI service credentials, saves the chat turn, and returns the saved
+user message with its run ID. History, polling, and answers to follow-up questions
+continue through the existing chat endpoints.
+
+Set `REACT_APP_CHAT_RUN_SKILL` to change the temporary skill. To restore message
+sends through `/api/v1/chats/{chat_id}/messages`, set
+`REACT_APP_CHAT_USE_RUNS_PROXY=false` and restart the frontend.
+
 ## Available Scripts
 
 In the project directory, you can run:

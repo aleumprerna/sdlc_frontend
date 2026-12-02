@@ -1,6 +1,5 @@
-export const BASE_URL = (
-  process.env.REACT_APP_API_BASE_URL || 'https://localhost:8005'
-).replace(/\/+$/, '');
+export const BASE_URL = 'https://localhost:8005'
+
 
 const ACCESS_TOKEN_KEY = 'access_token';
 

@@ -1,4 +1,4 @@
-import { uploadProjectDocument } from './projects';
+import { getDocumentProcessingStatus, uploadProjectDocument } from './projects';
 import { PROJECTS_ENDPOINT } from '../utils';
 
 const originalFetch = global.fetch;
@@ -32,4 +32,13 @@ test('rejects missing chat IDs and unsupported scopes before making a request', 
   expect(() => uploadProjectDocument('project-1', file, { scope: 'chat' })).toThrow('A chat ID is required');
   expect(() => uploadProjectDocument('project-1', file, { scope: 'invalid' })).toThrow('Upload scope must be project or chat');
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('reads processing status for the exact project/document/version with bearer authentication', async () => {
+  const controller = new AbortController();
+  await getDocumentProcessingStatus('project/1', 'doc/1', 'version/2', { signal: controller.signal });
+  expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1/document-uploads/doc%2F1/versions/version%2F2/prepare-markdown`, expect.objectContaining({
+    method: 'GET', signal: controller.signal,
+    headers: expect.objectContaining({ authorization: 'Bearer upload-token' }),
+  }));
 });

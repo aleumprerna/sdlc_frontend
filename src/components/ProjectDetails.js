@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getProject, getProjectDocumentOriginal, listProjectDocumentUploads, updateProjectStatus, uploadProjectDocument } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
 import DocumentActions from './DocumentActions';
+import DocumentProcessingStatus from './DocumentProcessingStatus';
 import DocumentVersions from './DocumentVersions';
 import Header from './Header';
 import ProjectChats from './ProjectChats';
@@ -51,11 +52,7 @@ function ProjectDocuments({ projectId }) {
     try {
       const result = await listProjectDocumentUploads(projectId, { signal: controller.signal });
       if (controller.signal.aborted) return;
-      setUploads((current) => {
-        // The list omits processing state. Keep it if the upload returned it for this version.
-        const states = new Map(current.map((upload) => [upload.version_id, upload.state]));
-        return result.map((upload) => ({ ...upload, state: upload.state ?? states.get(upload.version_id) }));
-      });
+      setUploads(result);
     } catch (error) {
       if (!controller.signal.aborted) setListError(formatApiError(error));
     } finally {
@@ -140,7 +137,6 @@ function ProjectDocuments({ projectId }) {
     source: upload.source || 'uploaded',
     date: upload.created_at,
     dateLabel: dateFormat.format(new Date(upload.created_at)),
-    status: upload.state === 'indexed' ? 'ready' : upload.state,
     version: `v${upload.version_no}`,
   }));
 
@@ -215,7 +211,7 @@ function ProjectDocuments({ projectId }) {
                   </th>
                   <td className="document-meta-column">{row.source.replace(/_/g, ' ')}</td>
                   <td className="document-meta-column"><time dateTime={row.date}>{row.dateLabel}</time></td>
-                  <td>{row.status ? <span className={`document-status document-status-${row.status}`}>{row.status.replace(/_/g, ' ')}</span> : '—'}</td>
+                  <td><DocumentProcessingStatus key={`${row.id}/${row.upload.version_id}`} projectId={projectId} upload={row.upload} /></td>
                   <td className="document-version">
                     <div className="document-version-cell">
                       <span>{row.version}</span>

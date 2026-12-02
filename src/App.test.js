@@ -137,6 +137,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
   const file = new File(['Project notes'], 'Workshop notes.txt', { type: 'text/plain' });
   const savedUpload = {
     doc_id: 'saved-1', version_id: 'saved-v2', title: 'Saved notes.txt', source: 'uploaded', created_at: '2026-10-19T10:00:00Z', version_no: 2,
+    ingestion_status: 'chunks_completed',
   };
   const newUpload = {
     doc_id: 'uploaded-1', version_id: 'uploaded-v1', title: file.name, source: 'uploaded', created_at: '2026-10-20T10:00:00Z', version_no: 1,
@@ -147,12 +148,17 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     headers: { get: () => 'application/json' },
     text: async () => JSON.stringify(data),
   });
-  global.fetch = jest.fn()
-    .mockResolvedValueOnce(response([project]))
-    .mockResolvedValueOnce(response(project))
-    .mockResolvedValueOnce(response([savedUpload]))
-    .mockResolvedValueOnce(response({ ...newUpload, state: 'indexed' }, 201))
-    .mockResolvedValueOnce(response([newUpload, savedUpload]));
+  let uploaded = false;
+  global.fetch = jest.fn((url, options) => {
+    if (url.endsWith('/prepare-markdown')) return Promise.resolve(response({ status: 'markdown_completed' }));
+    if (url.endsWith('/document-uploads') && options.method === 'POST') {
+      uploaded = true;
+      return Promise.resolve(response({ ...newUpload, state: 'active' }, 201));
+    }
+    if (url.includes('/document-uploads?')) return Promise.resolve(response(uploaded ? [newUpload, savedUpload] : [savedUpload]));
+    if (url.endsWith(`/projects/${project.id}`)) return Promise.resolve(response(project));
+    return Promise.resolve(response([project]));
+  });
 
   try {
     localStorage.setItem('access_token', 'demo-token');
@@ -173,6 +179,9 @@ test('loads saved uploads and refreshes the list after posting a file with its f
       method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
     });
     expect(fetch).toHaveBeenNthCalledWith(3, listUrl, listRequest);
+    const savedRow = screen.getByRole('rowheader', { name: savedUpload.title }).closest('tr');
+    expect(await within(savedRow).findByText('Ready')).toBeVisible();
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/prepare-markdown'))).toBe(false);
 
     const input = screen.getByLabelText('Project document files');
     const openPicker = jest.spyOn(input, 'click');
@@ -181,7 +190,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     fireEvent.change(input, { target: { files: [file] } });
 
     expect(await screen.findByRole('rowheader', { name: file.name })).toBeInTheDocument();
-    const [url, request] = fetch.mock.calls[3];
+    const [url, request] = fetch.mock.calls.find(([requestUrl, options]) => requestUrl === `${endpoint}/document-uploads` && options.method === 'POST');
     expect(url).toBe(`${endpoint}/document-uploads`);
     expect(request.method).toBe('POST');
     expect(request.headers.authorization).toBe('Bearer demo-token');
@@ -191,7 +200,16 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(request.body.get('scope')).toBe('project');
     expect(request.body.has('chat_id')).toBe(false);
     expect(request.body.has('doc_id')).toBe(false);
-    await waitFor(() => expect(fetch).toHaveBeenNthCalledWith(5, listUrl, listRequest));
+    await waitFor(() => expect(fetch.mock.calls.filter(([requestUrl]) => requestUrl === listUrl)).toHaveLength(2));
+    const uploadedRow = screen.getByRole('rowheader', { name: file.name }).closest('tr');
+    expect(within(uploadedRow).getByText('Not checked')).toBeVisible();
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/prepare-markdown'))).toBe(false);
+    fireEvent.click(within(uploadedRow).getByRole('button', { name: `Check status for ${file.name}` }));
+    expect(await within(uploadedRow).findByText('Ready')).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(`${endpoint}/document-uploads/${newUpload.doc_id}/versions/${newUpload.version_id}/prepare-markdown`, expect.objectContaining({
+      method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
+    }));
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/prepare-markdown'))).toHaveLength(1);
     expect(screen.getAllByRole('rowheader', { name: file.name })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: `Actions for ${file.name}` }));
@@ -275,7 +293,7 @@ test('opens a blank chat, names it from the first saved message and keeps its pr
     }
     if (url === chatApi) return Promise.resolve(response(savedChat));
     if (url.endsWith('/chats/legacy-chat')) return Promise.resolve(response(legacyChat));
-    if (url === `${chatApi}/messages` && method === 'POST') {
+    if (url === `${BASE_URL}/v1/runs` && method === 'POST') {
       sends += 1;
       return Promise.resolve(sends === 1
         ? response({ error: { message: 'AI service could not start the run.' } }, 502)
@@ -353,12 +371,17 @@ test('opens a blank chat, names it from the first saved message and keeps its pr
     }));
     expect(await screen.findByText('Waiting for a reply…')).toBeVisible();
     expect(await screen.findByText(savedReply.content, {}, { timeout: 4000 })).toBeVisible();
-    const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${chatApi}/messages` && options.method === 'POST');
+    const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${BASE_URL}/v1/runs` && options.method === 'POST');
     expect(messagePosts).toHaveLength(2);
     for (const [, request] of messagePosts) {
-      expect(request.body).toBe(JSON.stringify({ content: userMessage.content }));
-      expect(request.headers['idempotency-key']).toBe(requestId);
+      expect(JSON.parse(request.body)).toEqual({
+        request_id: requestId, project_id: project.id, chat_id: savedChat.id,
+        message: userMessage.content, auto_approve: true,
+        doc_filter: { project_id: project.id, chat_id: savedChat.id, doc_ids: null },
+        skill: 'sow-stakeholder-register',
+      });
     }
+    expect(fetch.mock.calls.some(([url, options]) => url === `${chatApi}/messages` && options.method === 'POST')).toBe(false);
     expect(runChecks).toBe(2);
 
     fireEvent.click(screen.getByRole('link', { name: /Northwind rollout \/ Chats/ }));

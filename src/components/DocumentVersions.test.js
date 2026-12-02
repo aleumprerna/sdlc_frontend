@@ -35,6 +35,7 @@ beforeEach(() => {
   global.fetch = jest.fn((url) => {
     if (url.endsWith(`/projects/${project.id}`)) return Promise.resolve(response(project));
     if (url.includes('/document-uploads?')) return Promise.resolve(response([upload]));
+    if (url.endsWith('/prepare-markdown')) return Promise.resolve(response({ status: 'markdown_completed' }));
     throw new Error(`Unexpected request: ${url}`);
   });
 });

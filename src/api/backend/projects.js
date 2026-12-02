@@ -76,3 +76,8 @@ export function getProjectDocumentOriginal(projectId, upload, options) {
   const endpoint = `${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/${versionPath}/original`;
   return getApi(endpoint, { ...options, responseType: 'blob', headers: { accept: 'application/octet-stream, application/pdf' } });
 }
+
+export function getDocumentProcessingStatus(projectId, documentId, versionId, options) {
+  const versionPath = `document-uploads/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`;
+  return getApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/${versionPath}/prepare-markdown`, options);
+}
