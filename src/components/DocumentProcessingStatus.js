@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDocumentProcessingStatus, retryDocumentMarkdown, startDocumentChunks } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
+import './DocumentProcessingStatus.css';
 
 const POLL_INTERVAL = 3000;
 const POLLING_STATUS = {

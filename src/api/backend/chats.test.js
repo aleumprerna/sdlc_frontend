@@ -2,43 +2,26 @@ import { answerChatRun, getChatFileOriginal, getChatRun, listChatMessages, publi
 import { BASE_URL } from '../utils';
 
 const originalFetch = global.fetch;
-const originalSkillSetting = process.env.REACT_APP_CHAT_RUN_SKILL;
 beforeEach(() => {
-  delete process.env.REACT_APP_CHAT_RUN_SKILL;
   localStorage.setItem('access_token', 'file-token');
   global.fetch = jest.fn();
 });
 afterEach(() => {
   global.fetch = originalFetch;
   localStorage.clear();
-  if (originalSkillSetting === undefined) delete process.env.REACT_APP_CHAT_RUN_SKILL;
-  else process.env.REACT_APP_CHAT_RUN_SKILL = originalSkillSetting;
 });
 
-test('starts a run on the backend with the current project/chat and configured skill', async () => {
-  fetch.mockResolvedValueOnce({ ok: true, status: 202, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ run_id: 'run-1' }) });
-  await expect(sendChatMessage('chat-1', 'Create the register', 'request-1', { projectId: 'project-1' })).resolves.toEqual({ run_id: 'run-1' });
+test('sends to the chat messages endpoint and returns the saved message without calling the runs proxy', async () => {
+  const message = { id: 'message-1', role: 'user', content: 'Create the register', run_id: 'run-1' };
+  fetch.mockResolvedValueOnce({ ok: true, status: 201, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(message) });
+  await expect(sendChatMessage('chat/1', 'Create the register', 'request-1')).resolves.toEqual(message);
+  expect(fetch).toHaveBeenCalledTimes(1);
   const [url, request] = fetch.mock.calls[0];
-  expect(url).toBe(`${BASE_URL}/v1/runs`);
+  expect(url).toBe(`${BASE_URL}/api/v1/chats/chat%2F1/messages`);
+  expect(request.method).toBe('POST');
   expect(request.headers.authorization).toBe('Bearer file-token');
-  expect(JSON.parse(request.body)).toEqual({
-    request_id: 'request-1', project_id: 'project-1', chat_id: 'chat-1',
-    message: 'Create the register', auto_approve: true,
-    doc_filter: { project_id: 'project-1', chat_id: 'chat-1', doc_ids: null },
-    skill: 'sow-stakeholder-register',
-  });
-});
-
-test('supports changing the run skill', async () => {
-  fetch.mockResolvedValue({ ok: true, status: 202, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ run_id: 'run-1' }) });
-  process.env.REACT_APP_CHAT_RUN_SKILL = 'sow-project-scope';
-  await sendChatMessage('chat-1', 'Scope', 'request-1', { projectId: 'project-1' });
-  expect(JSON.parse(fetch.mock.calls[0][1].body).skill).toBe('sow-project-scope');
-});
-
-test('requires the project context before sending a run', () => {
-  expect(() => sendChatMessage('chat-1', 'Hello', 'request-1')).toThrow('A project ID is required');
-  expect(fetch).not.toHaveBeenCalled();
+  expect(request.headers['idempotency-key']).toBe('request-1');
+  expect(JSON.parse(request.body)).toEqual({ content: 'Create the register' });
 });
 
 test.each([
@@ -51,11 +34,11 @@ test.each([
     let configuredApi;
     jest.isolateModules(() => { configuredApi = require('../utils'); });
     fetch.mockResolvedValueOnce({ ok: true, status: 202, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ run_id: 'run-1' }) });
-    await configuredApi.postApi('/v1/runs', { message: 'Hello' });
-    expect(fetch).toHaveBeenCalledWith(`${expected}/v1/runs`, expect.objectContaining({
+    await configuredApi.postApi('/api/v1/chats/chat-1/messages', { content: 'Hello' });
+    expect(fetch).toHaveBeenCalledWith(`${expected}/api/v1/chats/chat-1/messages`, expect.objectContaining({
       headers: expect.objectContaining({ authorization: 'Bearer file-token' }),
     }));
-    await expect(configuredApi.getApi('https://ai.example/v1/runs')).rejects.toThrow(TypeError);
+    await expect(configuredApi.getApi('https://ai.example/api/v1/chats/chat-1/messages')).rejects.toThrow(TypeError);
     expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
     if (originalBaseUrl === undefined) delete process.env.REACT_APP_API_BASE_URL;

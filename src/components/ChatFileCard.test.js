@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ChatFileCard from './ChatFileCard';
-import { getChatFileOriginal, publishChatFile } from '../api/backend/chats';
+import { getChatFileOriginal, getChatFileVersion, publishChatFile } from '../api/backend/chats';
 
-jest.mock('../api/backend/chats', () => ({ getChatFileOriginal: jest.fn(), publishChatFile: jest.fn() }));
+jest.mock('../api/backend/chats', () => ({ getChatFileOriginal: jest.fn(), getChatFileVersion: jest.fn(), publishChatFile: jest.fn() }));
 
 const file = { id: 'doc-1', title: 'Scope.pdf', source: 'uploaded' };
 const originalShowModal = HTMLDialogElement.prototype.showModal;
@@ -12,6 +12,7 @@ const originalRevokeObjectURL = URL.revokeObjectURL;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  getChatFileVersion.mockResolvedValue({ doc_id: file.id, version_id: 'version-1', ingestion_status: 'chunks_completed' });
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   URL.createObjectURL = jest.fn(() => 'blob:original');

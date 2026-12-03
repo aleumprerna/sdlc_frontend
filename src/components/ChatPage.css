@@ -74,14 +74,71 @@
   background: var(--accent-surface);
 }
 
-.chat-message strong {
+.chat-message > strong {
   color: var(--text-muted);
   font-size: 0.875rem;
 }
 
-.chat-message p {
+.chat-message > p {
   margin: 4px 0 0;
   white-space: pre-wrap;
+}
+
+.chat-markdown {
+  margin-top: 4px;
+  overflow-x: auto;
+}
+
+.chat-markdown > :first-child {
+  margin-top: 0;
+}
+
+.chat-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-markdown :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.chat-markdown blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--control-border);
+  color: var(--text-muted);
+}
+
+.chat-markdown pre,
+.chat-markdown :not(pre) > code {
+  border-radius: 4px;
+  background: var(--canvas);
+}
+
+.chat-markdown pre {
+  padding: 0.75em;
+  overflow-x: auto;
+}
+
+.chat-markdown :not(pre) > code {
+  padding: 0.1em 0.3em;
+}
+
+.chat-markdown table {
+  border-collapse: collapse;
+}
+
+.chat-markdown :is(th, td) {
+  padding: 0.35em 0.65em;
+  border: 1px solid var(--control-border);
+}
+
+.chat-markdown a {
+  color: var(--accent);
+}
+
+.chat-markdown img {
+  max-width: 100%;
+  height: auto;
 }
 
 .chat-composer {
@@ -187,6 +244,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.chat-file-card > .document-processing-status {
+  margin-bottom: 10px;
 }
 
 .chat-file-actions button {

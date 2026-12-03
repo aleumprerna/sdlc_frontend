@@ -53,17 +53,14 @@ The local backend allows `http://localhost:5500`, so `.env.local` sets
 does not configure Create React App. Restart `npm start` after changing them.
 The browser must trust the backend's local TLS certificate.
 
-Chat starts runs through the bearer-authenticated backend
-`POST /v1/runs`. It sends the current project/chat IDs, a stable request UUID,
-the message, `auto_approve: true`, matching `doc_filter` IDs, and the
-`sow-stakeholder-register` skill. The backend uses the signed-in user and its
-server-side AI service credentials and returns `202` with a `run_id`. The frontend
-displays the submitted message while polling `GET /api/v1/chats/{chat_id}/runs/{run_id}`.
+Chat sends messages through the bearer-authenticated backend
+`POST /api/v1/chats/{chat_id}/messages` with a `{ content }` body and a stable
+request UUID in the `Idempotency-Key` header. The backend returns the saved user
+message and its `run_id`. The frontend displays that message while polling
+`GET /api/v1/chats/{chat_id}/runs/{run_id}`.
 History loads through `GET /api/v1/chats/{chat_id}/messages`, and answers to pending
 questions use `POST /api/v1/chats/{chat_id}/runs/{run_id}/input`. All these calls
 use `REACT_APP_API_BASE_URL` and the signed-in user's bearer token.
-
-Set `REACT_APP_CHAT_RUN_SKILL` to change the skill and restart the frontend.
 
 The project's Activity tab loads the bearer-authenticated
 `GET /api/v1/projects/{project_id}/activity` endpoint, including all pages using

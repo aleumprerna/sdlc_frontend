@@ -403,47 +403,6 @@
   background: var(--canvas);
 }
 
-.document-status {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--surface-raised);
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-
-.document-status-ready {
-  background: var(--success-surface);
-  color: var(--success-text);
-}
-
-.document-status-failed {
-  background: var(--error-surface);
-  color: var(--error-text);
-}
-
-.document-processing-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.document-status-retry {
-  min-height: 32px;
-  padding: 3px 9px;
-  font-size: 0.8125rem;
-}
-
-.document-processing-error {
-  flex-basis: 100%;
-  max-width: 28ch;
-  color: var(--error-text);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
 .document-chunk {
   padding-block: 14px;
   border-top: 1px solid var(--border);

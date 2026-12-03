@@ -5,6 +5,7 @@ import { getProject, listProjectDocumentUploads, uploadProjectDocument } from '.
 import { formatApiError } from '../api/utils';
 import Header from './Header';
 import ChatFileCard from './ChatFileCard';
+import ChatMarkdown from './ChatMarkdown';
 import './ChatPage.css';
 
 const RUN_POLL_INTERVAL = 1500;
@@ -203,9 +204,8 @@ function ChatConversation({ projectId, chatId, onFirstMessage, onFileUploaded })
         setRunAttempt((value) => value + 1);
       } else {
         if (requestKey.current?.key !== content) requestKey.current = { key: content, id: crypto.randomUUID() };
-        const run = await sendChatMessage(chatId, content, requestKey.current.id, { projectId });
-        const message = { id: requestKey.current.id, role: 'user', content, run_id: run.run_id };
-        if (!messages.some((item) => item.role === 'user')) onFirstMessage(content);
+        const message = await sendChatMessage(chatId, content, requestKey.current.id);
+        if (!messages.some((item) => item.role === 'user')) onFirstMessage(message.content);
         setMessages((current) => [...current.filter((item) => item.id !== message.id), message]);
         setRunId(message.run_id || null);
       }
@@ -240,7 +240,9 @@ function ChatConversation({ projectId, chatId, onFirstMessage, onFileUploaded })
         {messages?.filter((message) => message.content).map((message) => (
           <article className={`chat-message chat-message-${message.role}`} key={message.id}>
             <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong>
-            <p>{message.content}</p>
+            {message.role === 'assistant'
+              ? <ChatMarkdown content={message.content} />
+              : <p>{message.content}</p>}
           </article>
         ))}
         {awaitingReply && !runError && <p role="status">Waiting for a reply…</p>}

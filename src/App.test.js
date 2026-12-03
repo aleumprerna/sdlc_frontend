@@ -273,7 +273,7 @@ test('saves a selected status with PUT and restores the saved status if a later 
   }
 });
 
-test('opens a blank chat, handles an accepted run, names it from the first message and keeps its project documents', async () => {
+test('sends through the messages API, handles its run, restores history and keeps project documents', async () => {
   const originalFetch = global.fetch;
   const originalCrypto = global.crypto;
   const requestId = '10000000-0000-4000-8000-000000000001';
@@ -285,7 +285,7 @@ test('opens a blank chat, handles an accepted run, names it from the first messa
   const docsApi = `${BASE_URL}/api/v1/projects/${project.id}/document-uploads`;
   const userMessage = { id: 'message-1', role: 'user', content: 'What is the project scope?', run_id: 'run-1' };
   const assistantMessage = { id: 'message-2', role: 'assistant', content: 'The project covers service management.', status: 'complete' };
-  const savedReply = { ...assistantMessage, content: 'The project covers service management and discovery.' };
+  const savedReply = { ...assistantMessage, content: '## Project scope\n\nThe project covers service management and discovery.' };
   let created = false;
   let sends = 0;
   let runChecks = 0;
@@ -304,11 +304,11 @@ test('opens a blank chat, handles an accepted run, names it from the first messa
     }
     if (url === chatApi) return Promise.resolve(response(savedChat));
     if (url.endsWith('/chats/legacy-chat')) return Promise.resolve(response(legacyChat));
-    if (url === `${BASE_URL}/v1/runs` && method === 'POST') {
+    if (url === `${chatApi}/messages` && method === 'POST') {
       sends += 1;
       return Promise.resolve(sends === 1
         ? response({ error: { message: 'AI service could not start the run.' } }, 502)
-        : response({ run_id: 'run-1' }, 202));
+        : response(userMessage, 201));
     }
     if (url.startsWith(`${chatApi}/messages?`)) return Promise.resolve(response(runChecks >= 2 ? [userMessage, savedReply] : []));
     if (url === `${chatApi}/runs/run-1`) {
@@ -325,7 +325,7 @@ test('opens a blank chat, handles an accepted run, names it from the first messa
     }
     if (url.includes('/documents?scope=chat')) {
       return Promise.resolve(response([
-        { id: 'chat-file-1', chat_id: savedChat.id, state: 'active', title: 'Chat notes.txt' },
+        { id: 'chat-file-1', chat_id: savedChat.id, state: 'active', title: 'Chat notes.txt', version_id: 'chat-version-1', ingestion_status: 'chunks_completed' },
         { id: 'chat-file-2', chat_id: 'other-chat', state: 'active', title: 'Other chat notes.txt' },
       ]));
     }
@@ -381,19 +381,16 @@ test('opens a blank chat, handles an accepted run, names it from the first messa
       headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
     }));
     expect(await screen.findByText('Waiting for a reply…')).toBeVisible();
-    expect(await screen.findByText(savedReply.content, {}, { timeout: 4000 })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Project scope', level: 2 }, { timeout: 4000 })).toBeVisible();
     expect(within(screen.getByRole('log', { name: 'Chat messages' })).getAllByText(userMessage.content)).toHaveLength(1);
-    const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${BASE_URL}/v1/runs` && options.method === 'POST');
+    const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${chatApi}/messages` && options.method === 'POST');
     expect(messagePosts).toHaveLength(2);
     for (const [, request] of messagePosts) {
-      expect(JSON.parse(request.body)).toEqual({
-        request_id: requestId, project_id: project.id, chat_id: savedChat.id,
-        message: userMessage.content, auto_approve: true,
-        doc_filter: { project_id: project.id, chat_id: savedChat.id, doc_ids: null },
-        skill: 'sow-stakeholder-register',
-      });
+      expect(JSON.parse(request.body)).toEqual({ content: userMessage.content });
+      expect(request.headers['idempotency-key']).toBe(requestId);
+      expect(request.headers.authorization).toBe('Bearer demo-token');
     }
-    expect(fetch.mock.calls.some(([url, options]) => url === `${chatApi}/messages` && options.method === 'POST')).toBe(false);
+    expect(fetch.mock.calls.some(([url]) => url === `${BASE_URL}/v1/runs`)).toBe(false);
     expect(runChecks).toBe(2);
 
     fireEvent.click(screen.getByRole('link', { name: /Northwind rollout \/ Chats/ }));
@@ -403,7 +400,8 @@ test('opens a blank chat, handles an accepted run, names it from the first messa
     expect(screen.getByRole('tab', { name: 'Chats' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('link', { name: userMessage.content }));
     expect(await screen.findByRole('heading', { name: userMessage.content })).toBeVisible();
-    expect(await screen.findByText(savedReply.content)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Project scope', level: 2 })).toBeVisible();
+    expect(fetch.mock.calls.some(([url]) => url === `${BASE_URL}/v1/runs`)).toBe(false);
     expect(fetch.mock.calls.filter(([url, request]) => url === chatApi && request.method === 'PATCH')).toHaveLength(1);
   } finally {
     global.fetch = originalFetch;

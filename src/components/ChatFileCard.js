@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getChatFileOriginal, publishChatFile } from '../api/backend/chats';
 import { formatApiError } from '../api/utils';
+import ChatFileProcessingStatus from './ChatFileProcessingStatus';
 
 function download(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -90,6 +91,7 @@ export default function ChatFileCard({ file, projectId, onPublished }) {
     <article className="chat-file-card" aria-label={title}>
       <h3>{title}</h3>
       <span className="chat-file-source">{file.source === 'ai_generated' ? 'AI-generated' : 'Uploaded'}</span>
+      <ChatFileProcessingStatus key={`${file.doc_id || file.id}/${file.version_id || ''}`} projectId={projectId} file={file} />
       <div className="chat-file-actions">
         <button className="cancel-project-button" type="button" disabled={Boolean(busy)} onClick={(event) => readFile(true, event)}>
           {busy === 'open' ? 'Opening…' : 'Open'}

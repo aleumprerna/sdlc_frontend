@@ -29,6 +29,7 @@ beforeEach(() => {
     if (url === `${BASE_URL}/api/v1/chats/${chat.id}`) return Promise.resolve(response(chat));
     if (url.includes('/messages?') || url.startsWith(`${uploadApi}?`)) return Promise.resolve(response([]));
     if (url.includes('/documents?scope=chat')) return Promise.resolve(response(chatFiles));
+    if (url.includes('/versions?')) return Promise.resolve(response([{ version_id: 'version-1', ingestion_status: 'chunks_completed' }]));
     throw new Error(`Unexpected request: ${url}`);
   });
 });
@@ -36,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.clear();
   global.fetch = originalFetch;
+  jest.useRealTimers();
   HTMLDialogElement.prototype.showModal = originalShowModal;
   HTMLDialogElement.prototype.close = originalClose;
 });
@@ -80,7 +82,7 @@ test('uploads with chat scope, bearer authentication and the current chat ID, th
   finishUpload(response({ id: 'upload-1' }, 201));
   const sidebar = within(screen.getByRole('complementary', { name: 'Chat and project files' }));
   expect(await sidebar.findByText(file.name)).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent(`Attached ${file.name}.`);
+  expect(screen.getByText(`Attached ${file.name}.`)).toBeVisible();
   expect(composer).toHaveValue('Summarize these notes');
   expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   expect(input.value).toBe('');
@@ -150,5 +152,72 @@ test('refreshes both file lists after publishing a chat file', async () => {
   expect(await screen.findByText('No files in this chat.')).toBeVisible();
   const projectFiles = within(screen.getByRole('heading', { name: 'Project documents' }).closest('section'));
   expect(await projectFiles.findByText(attachment.title)).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent(`Published ${attachment.title} to the project.`);
+  expect(screen.getByText(`Published ${attachment.title} to the project.`)).toBeVisible();
+});
+
+test('polls processing for a chat upload, starts chunks and stops when completed', async () => {
+  const attachment = { id: 'doc-1', title: file.name, chat_id: chat.id, state: 'active', source: 'uploaded' };
+  const versionApi = `${uploadApi}/${attachment.id}/versions`;
+  const statusApi = `${versionApi}/version-1/prepare-markdown`;
+  const chunksApi = `${versionApi}/version-1/chunks`;
+  const statuses = ['markdown_queued', 'markdown_processing', 'markdown_completed', 'chunks_processing', 'chunks_completed'];
+  const initialFetch = fetch.getMockImplementation();
+  fetch.mockImplementation((url, options) => {
+    if (url === uploadApi && options.method === 'POST') {
+      chatFiles = [attachment];
+      return Promise.resolve(response({ doc_id: attachment.id, version_id: 'version-1' }, 201));
+    }
+    if (url.startsWith(`${versionApi}?`)) return Promise.resolve(response([{ version_id: 'version-1' }]));
+    if (url === statusApi) return Promise.resolve(response({ status: statuses.shift() }));
+    if (url === chunksApi) return Promise.resolve(response({ status: 'chunks_queued' }, 202));
+    return initialFetch(url, options);
+  });
+  const { unmount } = await openChat();
+  jest.useFakeTimers();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Chat attachment'), { target: { files: [file] } });
+  });
+  expect(screen.getByRole('status', { name: /Status for Chat notes.txt/ })).toHaveTextContent('Queued');
+  for (let index = 0; index < 4; index += 1) {
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    expect(screen.getByRole('status', { name: /Status for Chat notes.txt/ }))
+      .toHaveTextContent(index === 3 ? 'Completed' : 'Processing');
+  }
+  const statusCalls = () => fetch.mock.calls.filter(([url]) => url === statusApi);
+  expect(statusCalls()).toHaveLength(5);
+  expect(fetch.mock.calls.filter(([url]) => url === chunksApi)).toHaveLength(1);
+  expect(fetch.mock.calls.find(([url]) => url === chunksApi)[1]).toMatchObject({ method: 'POST' });
+  for (const [, request] of statusCalls()) {
+    expect(request.headers.authorization).toBe('Bearer chat-token');
+  }
+  await act(async () => { jest.advanceTimersByTime(60000); });
+  expect(statusCalls()).toHaveLength(5);
+  unmount();
+});
+
+test('retries a failed version lookup and aborts polling when leaving the chat', async () => {
+  chatFiles = [{ id: 'doc-1', title: file.name, chat_id: chat.id, state: 'active' }];
+  const versionApi = `${uploadApi}/doc-1/versions`;
+  const initialFetch = fetch.getMockImplementation();
+  let versionAttempts = 0;
+  let statusSignal;
+  fetch.mockImplementation((url, options) => {
+    if (url.startsWith(`${versionApi}?`)) {
+      versionAttempts += 1;
+      return Promise.resolve(versionAttempts === 1 ? response({ detail: 'Version unavailable' }, 503)
+        : response([{ version_id: 'version-1' }]));
+    }
+    if (url === `${versionApi}/version-1/prepare-markdown`) {
+      statusSignal = options.signal;
+      return new Promise(() => {});
+    }
+    return initialFetch(url, options);
+  });
+  const { unmount } = await openChat();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Version unavailable');
+  fireEvent.click(screen.getByRole('button', { name: `Retry status for ${file.name}` }));
+  await waitFor(() => expect(statusSignal).toBeDefined());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  unmount();
+  expect(statusSignal.aborted).toBe(true);
 });

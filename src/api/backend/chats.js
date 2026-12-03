@@ -57,12 +57,17 @@ export async function listChatFiles(projectId, chatId, options) {
   return documents.filter((document) => document.chat_id === chatId && document.state === 'active');
 }
 
-export async function getChatFileOriginal(projectId, document, options = {}) {
+export async function getChatFileVersion(projectId, document, options = {}) {
   const docId = document.doc_id || document.id;
   const endpoint = `${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/document-uploads/${encodeURIComponent(docId)}/versions`;
   const versions = await getApi(endpoint, { ...options, params: { limit: 1, offset: 0 } });
-  if (!Array.isArray(versions) || !versions.length) throw new Error('No original file is available for this document.');
-  const version = versions[0];
+  if (!Array.isArray(versions) || !versions[0]?.version_id) throw new Error('No file version is available for this document.');
+  return { ...versions[0], doc_id: docId };
+}
+
+export async function getChatFileOriginal(projectId, document, options = {}) {
+  const version = await getChatFileVersion(projectId, document, options);
+  const docId = document.doc_id || document.id;
   const blob = await getProjectDocumentOriginal(projectId, { ...version, doc_id: docId }, options);
   return { blob, version };
 }
@@ -71,17 +76,8 @@ export function publishChatFile(projectId, documentId, options) {
   return postApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/publish`, {}, options);
 }
 
-export function sendChatMessage(chatId, content, requestId, { projectId } = {}) {
-  if (!projectId) throw new TypeError('A project ID is required to start a chat run.');
-  return postApi('/v1/runs', {
-    request_id: requestId,
-    project_id: projectId,
-    chat_id: chatId,
-    message: content,
-    auto_approve: true,
-    doc_filter: { project_id: projectId, chat_id: chatId, doc_ids: null },
-    skill: process.env.REACT_APP_CHAT_RUN_SKILL || 'sow-stakeholder-register',
-  });
+export function sendChatMessage(chatId, content, requestId) {
+  return postApi(`${chatEndpoint(chatId)}/messages`, { content }, { headers: { 'Idempotency-Key': requestId } });
 }
 
 function chatRunEndpoint(chatId, runId) {
