@@ -1,4 +1,4 @@
-import { getDocumentChunks, getDocumentProcessingStatus, retryDocumentMarkdown, startDocumentChunks, uploadProjectDocument } from './projects';
+import { getDocumentChunks, getDocumentProcessingStatus, listProjectActivity, retryDocumentMarkdown, startDocumentChunks, updateProject, uploadProjectDocument } from './projects';
 import { PROJECTS_ENDPOINT } from '../utils';
 
 const originalFetch = global.fetch;
@@ -12,6 +12,19 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.clear();
   global.fetch = originalFetch;
+});
+
+test('patches the encoded project endpoint with JSON and bearer authentication', async () => {
+  const data = {
+    name: 'Updated project', client_name: 'Client name', description: 'Updated description',
+    project_context: 'Discovery context', status: 'in_review', start_date: '2026-12-03',
+  };
+  const controller = new AbortController();
+  await updateProject('project/1', data, { signal: controller.signal });
+  expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1`, expect.objectContaining({
+    method: 'PATCH', signal: controller.signal, body: JSON.stringify(data),
+    headers: expect.objectContaining({ authorization: 'Bearer upload-token', 'content-type': 'application/json' }),
+  }));
 });
 
 test('defaults new versions to project scope and preserves the document ID', async () => {
@@ -66,4 +79,15 @@ test('reads completed chunks through the backend using the selected document ver
   expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project-1/document-uploads/document-1/versions/version-2/chunks`, expect.objectContaining({
     method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer upload-token' }),
   }));
+});
+
+test('loads all activity pages and rejects malformed activity responses', async () => {
+  const page = Array.from({ length: 100 }, (_, id) => ({ id, action: 'document.uploaded' }));
+  const jsonResponse = (data) => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(data) });
+  fetch.mockResolvedValueOnce(jsonResponse(page)).mockResolvedValueOnce(jsonResponse([{ id: 100 }]))
+    .mockResolvedValueOnce(jsonResponse({ unexpected: [] }));
+  const events = await listProjectActivity('project-1');
+  expect(events).toHaveLength(101);
+  expect(fetch.mock.calls[1][0]).toBe(`${PROJECTS_ENDPOINT}/project-1/activity?limit=100&offset=100`);
+  await expect(listProjectActivity('project-1')).rejects.toThrow('invalid activity list');
 });

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { getProject, getProjectDocumentOriginal, listProjectDocumentUploads, updateProjectStatus, uploadProjectDocument } from '../api/backend/projects';
+import { getProject, getProjectDocumentOriginal, listProjectDocumentUploads, updateProject, updateProjectStatus, uploadProjectDocument } from '../api/backend/projects';
 import { formatApiError } from '../api/utils';
 import DocumentActions from './DocumentActions';
 import DocumentProcessingStatus from './DocumentProcessingStatus';
 import DocumentVersions from './DocumentVersions';
 import Header from './Header';
+import ProjectActivity from './ProjectActivity';
 import ProjectChats from './ProjectChats';
+import ProjectSettings from './ProjectSettings';
 import { projectStatusLabels } from './ProjectStatus';
 import './ProjectDetails.css';
 
@@ -254,26 +256,32 @@ function ProjectDocuments({ projectId }) {
   );
 }
 
-const sections = ['Documents', 'Chats'];
+const sections = ['Documents', 'Chats', 'Activity', 'Settings'];
 
-function ProjectSections({ projectId }) {
+function ProjectSections({ projectId, project, onSave, settingsDisabled }) {
   const id = useId();
   const tabs = useRef(null);
   const [params, setParams] = useSearchParams();
-  const active = params.get('tab') === 'chats' ? 1 : 0;
+  const selected = sections.findIndex((name) => name.toLowerCase() === params.get('tab'));
+  const active = selected < 0 ? 0 : selected;
   const [hasOpenedChats, setHasOpenedChats] = useState(active === 1);
 
   function selectSection(index) {
     if (index === 1 || active === 1) setHasOpenedChats(true);
     if (active === index) return;
     const next = new URLSearchParams(params);
-    if (index === 1) next.set('tab', 'chats');
+    if (index > 0) next.set('tab', sections[index].toLowerCase());
     else next.delete('tab');
     setParams(next, { replace: true });
   }
 
   function moveFocus(event) {
-    const destinations = { ArrowLeft: 1 - active, ArrowRight: 1 - active, Home: 0, End: 1 };
+    const destinations = {
+      ArrowLeft: (active + sections.length - 1) % sections.length,
+      ArrowRight: (active + 1) % sections.length,
+      Home: 0,
+      End: sections.length - 1,
+    };
     const index = destinations[event.key];
     if (index === undefined) return;
     event.preventDefault();
@@ -297,6 +305,12 @@ function ProjectSections({ projectId }) {
       <div id={`${id}-panel-1`} role="tabpanel" aria-labelledby={`${id}-tab-1`} hidden={active !== 1}>
         {(hasOpenedChats || active === 1) && <ProjectChats projectId={projectId} />}
       </div>
+      <div id={`${id}-panel-2`} role="tabpanel" aria-labelledby={`${id}-tab-2`} hidden={active !== 2}>
+        {active === 2 && <ProjectActivity projectId={projectId} />}
+      </div>
+      <div id={`${id}-panel-3`} role="tabpanel" aria-labelledby={`${id}-tab-3`} hidden={active !== 3}>
+        <ProjectSettings project={project} onSave={onSave} disabled={settingsDisabled} />
+      </div>
     </>
   );
 }
@@ -307,6 +321,7 @@ function ProjectPage({ projectId }) {
   const [attempt, setAttempt] = useState(0);
   const [pendingStatus, setPendingStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -323,7 +338,7 @@ function ProjectPage({ projectId }) {
 
   async function changeStatus(event) {
     const status = event.target.value;
-    if (pendingStatus !== null || status === project.status) return;
+    if (isSavingSettings || pendingStatus !== null || status === project.status) return;
 
     setPendingStatus(status);
     setStatusError('');
@@ -334,6 +349,18 @@ function ProjectPage({ projectId }) {
       setStatusError(formatApiError(requestError));
     } finally {
       setPendingStatus(null);
+    }
+  }
+
+  async function saveSettings(data, { signal }) {
+    setIsSavingSettings(true);
+    try {
+      const result = await updateProject(projectId, data, { signal });
+      const updated = { ...project, ...data, ...result };
+      if (!signal.aborted) setProject(updated);
+      return updated;
+    } finally {
+      if (!signal.aborted) setIsSavingSettings(false);
     }
   }
 
@@ -368,7 +395,7 @@ function ProjectPage({ projectId }) {
                   className="project-status-select"
                   aria-describedby={statusError ? 'project-status-error' : undefined}
                   value={pendingStatus ?? project.status}
-                  disabled={pendingStatus !== null}
+                  disabled={pendingStatus !== null || isSavingSettings}
                   onChange={changeStatus}
                 >
                   {Object.entries(projectStatusLabels).map(([value, label]) => (
@@ -383,7 +410,7 @@ function ProjectPage({ projectId }) {
                 Unable to update project status. {statusError}
               </p>
             )}
-            <ProjectSections projectId={projectId} />
+            <ProjectSections projectId={projectId} project={project} onSave={saveSettings} settingsDisabled={pendingStatus !== null} />
           </>
         )}
       </main>

@@ -1,0 +1,64 @@
+.project-settings {
+  max-width: 960px;
+}
+
+.project-settings fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project-settings-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.project-settings-field {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.project-settings label {
+  font-weight: 650;
+}
+
+.project-settings-field p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.project-settings input,
+.project-settings textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.project-settings textarea {
+  resize: vertical;
+}
+
+.project-settings button {
+  justify-self: start;
+}
+
+.project-settings-success {
+  color: var(--success-text);
+}
+
+@media (max-width: 590px) {
+  .project-settings-row {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}

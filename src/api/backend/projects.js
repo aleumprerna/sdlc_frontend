@@ -1,4 +1,4 @@
-import { getApi, getByIdApi, postApi, updateApi, PROJECTS_ENDPOINT } from '../utils';
+import { apiRequest, getApi, getByIdApi, postApi, updateApi, PROJECTS_ENDPOINT } from '../utils';
 
 const PAGE_SIZE = 100;
 
@@ -24,6 +24,28 @@ export function createProject(data) {
 
 export function getProject(projectId, options) {
   return getByIdApi(PROJECTS_ENDPOINT, projectId, options);
+}
+
+export function updateProject(projectId, data, options) {
+  return apiRequest(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}`, {
+    ...options, method: 'PATCH', data,
+  });
+}
+
+export async function listProjectActivity(projectId, { signal } = {}) {
+  const events = [];
+  let page;
+  do {
+    page = await getApi(`${PROJECTS_ENDPOINT}/${encodeURIComponent(projectId)}/activity`, {
+      signal,
+      params: { limit: PAGE_SIZE, offset: events.length },
+    });
+    if (!Array.isArray(page)) {
+      throw new Error('The API returned an invalid activity list.');
+    }
+    events.push(...page);
+  } while (page.length === PAGE_SIZE);
+  return events;
 }
 
 export function updateProjectStatus(projectId, status) {

@@ -65,6 +65,16 @@ use `REACT_APP_API_BASE_URL` and the signed-in user's bearer token.
 
 Set `REACT_APP_CHAT_RUN_SKILL` to change the skill and restart the frontend.
 
+The project's Activity tab loads the bearer-authenticated
+`GET /api/v1/projects/{project_id}/activity` endpoint, including all pages using
+`limit` and `offset`. Open it directly with `?tab=activity`. Events appear newest
+first with a local date and time, a bold actor name, and a readable action.
+Actor names use `actor_name` when supplied, or the profile from `/api/v1/auth/me`
+when its ID matches `actor_user_id`. Other actors display Unknown user until the
+backend supplies their names; events without an actor display System. Document
+and chat titles use `new_value` or `old_value` when available. Loading,
+empty, and error states include a retry option for failed requests.
+
 Document processing runs in the background while the document table is open.
 The table starts with the upload list's `ingestion_status` and automatically polls
 `/api/v1/projects/{project_id}/document-uploads/{doc_id}/versions/{version_id}/prepare-markdown`
