@@ -203,8 +203,9 @@ function ChatConversation({ projectId, chatId, onFirstMessage, onFileUploaded })
         setRunAttempt((value) => value + 1);
       } else {
         if (requestKey.current?.key !== content) requestKey.current = { key: content, id: crypto.randomUUID() };
-        const message = await sendChatMessage(chatId, content, requestKey.current.id, { projectId });
-        if (!messages.some((item) => item.role === 'user')) onFirstMessage(message.content);
+        const run = await sendChatMessage(chatId, content, requestKey.current.id, { projectId });
+        const message = { id: requestKey.current.id, role: 'user', content, run_id: run.run_id };
+        if (!messages.some((item) => item.role === 'user')) onFirstMessage(content);
         setMessages((current) => [...current.filter((item) => item.id !== message.id), message]);
         setRunId(message.run_id || null);
       }

@@ -53,26 +53,38 @@ The local backend allows `http://localhost:5500`, so `.env.local` sets
 does not configure Create React App. Restart `npm start` after changing them.
 The browser must trust the backend's local TLS certificate.
 
-Chat currently starts runs through the temporary bearer-authenticated backend
-`POST /v1/runs` proxy. It sends the current project/chat IDs, a stable request UUID,
+Chat starts runs through the bearer-authenticated backend
+`POST /v1/runs`. It sends the current project/chat IDs, a stable request UUID,
 the message, `auto_approve: true`, matching `doc_filter` IDs, and the
 `sow-stakeholder-register` skill. The backend uses the signed-in user and its
-server-side AI service credentials, saves the chat turn, and returns the saved
-user message with its run ID. History, polling, and answers to follow-up questions
-continue through the existing chat endpoints.
+server-side AI service credentials and returns `202` with a `run_id`. The frontend
+displays the submitted message while polling `GET /api/v1/chats/{chat_id}/runs/{run_id}`.
+History loads through `GET /api/v1/chats/{chat_id}/messages`, and answers to pending
+questions use `POST /api/v1/chats/{chat_id}/runs/{run_id}/input`. All these calls
+use `REACT_APP_API_BASE_URL` and the signed-in user's bearer token.
 
-Set `REACT_APP_CHAT_RUN_SKILL` to change the temporary skill. To restore message
-sends through `/api/v1/chats/{chat_id}/messages`, set
-`REACT_APP_CHAT_USE_RUNS_PROXY=false` and restart the frontend.
+Set `REACT_APP_CHAT_RUN_SKILL` to change the skill and restart the frontend.
 
-Document processing is manual. The table displays the upload list's
-`ingestion_status`; Check status or Retry makes one bearer-authenticated GET to
-`/api/v1/projects/{project_id}/document-uploads/{doc_id}/versions/{version_id}/prepare-markdown`.
-When that response is `markdown_completed`, the frontend sends a bodyless POST
-to the same version's `/chunks` endpoint. Later clicks check progress through
-the same status GET. Only `chunks_completed` shows Ready and triggers GET
-`/chunks`; View chunks displays the returned text. There are no timer-based
-status requests or direct frontend calls to ingestion.
+Document processing runs in the background while the document table is open.
+The table starts with the upload list's `ingestion_status` and automatically polls
+`/api/v1/projects/{project_id}/document-uploads/{doc_id}/versions/{version_id}/prepare-markdown`
+every three seconds after the previous request finishes. `markdown_queued` maps
+to queued; `markdown_processing`, `markdown_completed`, `chunks_queued`, and
+`chunks_processing` map to processing. When Markdown is ready, the frontend sends
+one bodyless POST to the same version's `/chunks` endpoint. Only
+`chunks_completed` maps to completed, shows Completed, and stops polling. The UI
+uses only Queued, Processing, Completed, or Failed for ingestion statuses;
+`markdown_completed` continues to show Processing while chunks are prepared.
+Detailed backend stages are not shown in the status label or tooltip. The table
+only manages processing status and retries; it does not fetch or display chunks.
+
+Both `markdown_failed` and `chunks_failed` map to failed and stop polling until
+the user clicks Retry. Retry checks the latest status, then sends a bodyless POST
+to `/prepare-markdown` for a Markdown failure or `/chunks` for a chunk failure.
+Chunk retries preserve the prepared Markdown. Request errors also stop polling
+and expose Retry. Leaving the table or changing versions cancels frontend
+requests and timers; returning resumes checks for unfinished jobs. All calls use
+the backend and the signed-in user's bearer token.
 
 ## Available Scripts
 

@@ -1,4 +1,4 @@
-import { getDocumentChunks, getDocumentProcessingStatus, startDocumentChunks, uploadProjectDocument } from './projects';
+import { getDocumentChunks, getDocumentProcessingStatus, retryDocumentMarkdown, startDocumentChunks, uploadProjectDocument } from './projects';
 import { PROJECTS_ENDPOINT } from '../utils';
 
 const originalFetch = global.fetch;
@@ -47,6 +47,15 @@ test('starts chunks on the backend with bearer authentication and no body', asyn
   const controller = new AbortController();
   await startDocumentChunks('project/1', 'doc/1', 'version/2', { signal: controller.signal });
   expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1/document-uploads/doc%2F1/versions/version%2F2/chunks`, expect.objectContaining({
+    method: 'POST', signal: controller.signal, body: undefined,
+    headers: { accept: 'application/json', authorization: 'Bearer upload-token' },
+  }));
+});
+
+test('retries Markdown for the exact document version with an authenticated bodyless POST', async () => {
+  const controller = new AbortController();
+  await retryDocumentMarkdown('project/1', 'doc/1', 'version/2', { signal: controller.signal });
+  expect(fetch).toHaveBeenCalledWith(`${PROJECTS_ENDPOINT}/project%2F1/document-uploads/doc%2F1/versions/version%2F2/prepare-markdown`, expect.objectContaining({
     method: 'POST', signal: controller.signal, body: undefined,
     headers: { accept: 'application/json', authorization: 'Bearer upload-token' },
   }));

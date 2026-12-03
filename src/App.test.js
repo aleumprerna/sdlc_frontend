@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { getCurrentUser, login } from './api/backend/auth';
 import { BASE_URL } from './api/utils';
@@ -132,6 +132,7 @@ test('shows the signed-in profile and clears access when logging out', async () 
 });
 
 test('loads saved uploads and refreshes the list after posting a file with its filename as the title', async () => {
+  jest.useFakeTimers();
   const originalFetch = global.fetch;
   const project = { id: 'project-123', name: 'Northwind rollout', status: 'discovery', start_date: '2026-10-20' };
   const file = new File(['Project notes'], 'Workshop notes.txt', { type: 'text/plain' });
@@ -156,7 +157,6 @@ test('loads saved uploads and refreshes the list after posting a file with its f
       chunkingStarted = true;
       return Promise.resolve(response({ status: 'chunks_queued' }, 202));
     }
-    if (url.endsWith('/chunks')) return Promise.resolve(response({ doc_id: newUpload.doc_id, version_id: newUpload.version_id, segments: [] }));
     if (url.endsWith('/document-uploads') && options.method === 'POST') {
       uploaded = true;
       return Promise.resolve(response({ ...newUpload, state: 'active' }, 201));
@@ -186,7 +186,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     });
     expect(fetch).toHaveBeenNthCalledWith(3, listUrl, listRequest);
     const savedRow = screen.getByRole('rowheader', { name: savedUpload.title }).closest('tr');
-    expect(await within(savedRow).findByText('Ready')).toBeVisible();
+    expect(await within(savedRow).findByText('Completed')).toBeVisible();
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/prepare-markdown'))).toBe(false);
 
     const input = screen.getByLabelText('Project document files');
@@ -208,18 +208,17 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(request.body.has('doc_id')).toBe(false);
     await waitFor(() => expect(fetch.mock.calls.filter(([requestUrl]) => requestUrl === listUrl)).toHaveLength(2));
     const uploadedRow = screen.getByRole('rowheader', { name: file.name }).closest('tr');
-    expect(within(uploadedRow).getByText('Not checked')).toBeVisible();
-    expect(fetch.mock.calls.some(([url]) => url.endsWith('/prepare-markdown'))).toBe(false);
-    fireEvent.click(within(uploadedRow).getByRole('button', { name: `Check status for ${file.name}` }));
-    expect(await within(uploadedRow).findByText('Queued')).toBeVisible();
+    expect(await within(uploadedRow).findByText('Processing')).toBeVisible();
+    expect(within(uploadedRow).queryByRole('button', { name: /Check status/ })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`${endpoint}/document-uploads/${newUpload.doc_id}/versions/${newUpload.version_id}/prepare-markdown`, expect.objectContaining({
       method: 'GET', headers: expect.objectContaining({ authorization: 'Bearer demo-token' }),
     }));
     expect(fetch.mock.calls.filter(([url]) => url.endsWith('/prepare-markdown'))).toHaveLength(1);
     expect(fetch).toHaveBeenCalledWith(`${endpoint}/document-uploads/${newUpload.doc_id}/versions/${newUpload.version_id}/chunks`, expect.objectContaining({ method: 'POST', body: undefined }));
-    fireEvent.click(within(uploadedRow).getByRole('button', { name: `Check status for ${file.name}` }));
-    expect(await within(uploadedRow).findByRole('button', { name: `View chunks for ${file.name}` })).toBeVisible();
-    expect(within(uploadedRow).getByText('Ready')).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    expect(await within(uploadedRow).findByText('Completed')).toBeVisible();
+    expect(within(uploadedRow).queryByRole('button', { name: /View chunks/ })).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([requestUrl, options]) => requestUrl.endsWith('/chunks') && options.method === 'GET')).toBe(false);
     expect(fetch.mock.calls.filter(([url]) => url.endsWith('/prepare-markdown'))).toHaveLength(2);
     expect(screen.getAllByRole('rowheader', { name: file.name })).toHaveLength(1);
 
@@ -227,6 +226,7 @@ test('loads saved uploads and refreshes the list after posting a file with its f
     expect(screen.getByRole('button', { name: 'Download original' })).toBeVisible();
   } finally {
     global.fetch = originalFetch;
+    jest.useRealTimers();
   }
 });
 
@@ -273,7 +273,7 @@ test('saves a selected status with PUT and restores the saved status if a later 
   }
 });
 
-test('opens a blank chat, names it from the first saved message and keeps its project documents', async () => {
+test('opens a blank chat, handles an accepted run, names it from the first message and keeps its project documents', async () => {
   const originalFetch = global.fetch;
   const originalCrypto = global.crypto;
   const requestId = '10000000-0000-4000-8000-000000000001';
@@ -308,7 +308,7 @@ test('opens a blank chat, names it from the first saved message and keeps its pr
       sends += 1;
       return Promise.resolve(sends === 1
         ? response({ error: { message: 'AI service could not start the run.' } }, 502)
-        : response(userMessage, 201));
+        : response({ run_id: 'run-1' }, 202));
     }
     if (url.startsWith(`${chatApi}/messages?`)) return Promise.resolve(response(runChecks >= 2 ? [userMessage, savedReply] : []));
     if (url === `${chatApi}/runs/run-1`) {
@@ -382,6 +382,7 @@ test('opens a blank chat, names it from the first saved message and keeps its pr
     }));
     expect(await screen.findByText('Waiting for a reply…')).toBeVisible();
     expect(await screen.findByText(savedReply.content, {}, { timeout: 4000 })).toBeVisible();
+    expect(within(screen.getByRole('log', { name: 'Chat messages' })).getAllByText(userMessage.content)).toHaveLength(1);
     const messagePosts = fetch.mock.calls.filter(([url, options]) => url === `${BASE_URL}/v1/runs` && options.method === 'POST');
     expect(messagePosts).toHaveLength(2);
     for (const [, request] of messagePosts) {

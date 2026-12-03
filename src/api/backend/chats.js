@@ -72,18 +72,16 @@ export function publishChatFile(projectId, documentId, options) {
 }
 
 export function sendChatMessage(chatId, content, requestId, { projectId } = {}) {
-  if (projectId && process.env.REACT_APP_CHAT_USE_RUNS_PROXY !== 'false') {
-    return postApi('/v1/runs', {
-      request_id: requestId,
-      project_id: projectId,
-      chat_id: chatId,
-      message: content,
-      auto_approve: true,
-      doc_filter: { project_id: projectId, chat_id: chatId, doc_ids: null },
-      skill: process.env.REACT_APP_CHAT_RUN_SKILL || 'sow-stakeholder-register',
-    });
-  }
-  return postApi(`${chatEndpoint(chatId)}/messages`, { content }, { headers: { 'Idempotency-Key': requestId } });
+  if (!projectId) throw new TypeError('A project ID is required to start a chat run.');
+  return postApi('/v1/runs', {
+    request_id: requestId,
+    project_id: projectId,
+    chat_id: chatId,
+    message: content,
+    auto_approve: true,
+    doc_filter: { project_id: projectId, chat_id: chatId, doc_ids: null },
+    skill: process.env.REACT_APP_CHAT_RUN_SKILL || 'sow-stakeholder-register',
+  });
 }
 
 function chatRunEndpoint(chatId, runId) {
